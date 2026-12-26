@@ -1,0 +1,24 @@
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.swp
+.vscode/
+.idea/
+
+# Rust & Swift build artifacts
+target/
+macos/.build/
+macos/.swiftpm/
+dist/
+
+# Large downloaded AI models (>100MB, fetch via ./scripts/download-manga-models.sh)
+models/
+
+# Large prebuilt ONNX Runtime binaries (keep runtime/onnxruntime/include/ headers tracked)
+runtime/onnxruntime/lib/
+runtime/onnxruntime-win-x64/
+*.dylib
+*.dll
+*.onnx
+*.zip
+*.tgz

@@ -1,0 +1,7 @@
+#define IDI_APP_ICON 1
+#define IDI_TRAY_ICON 2
+#define RT_MANIFEST 24
+
+IDI_APP_ICON ICON "AppIcon.ico"
+IDI_TRAY_ICON ICON "TrayIcon.ico"
+1 RT_MANIFEST "rmst.manifest"

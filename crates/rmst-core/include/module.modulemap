@@ -1,0 +1,4 @@
+module CRMSTCore {
+    header "rmst_core.h"
+    export *
+}

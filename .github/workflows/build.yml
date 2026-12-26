@@ -1,0 +1,57 @@
+name: Build RMST (macOS & Windows)
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run rmst-core tests
+        run: cargo test --manifest-path Cargo.toml
+      - name: Download ONNX Runtime (Windows x64)
+        shell: pwsh
+        run: |
+          $ver = "1.19.2"
+          Invoke-WebRequest -Uri "https://github.com/microsoft/onnxruntime/releases/download/v$ver/onnxruntime-win-x64-$ver.zip" -OutFile ort.zip
+          Expand-Archive ort.zip -DestinationPath ort_tmp
+          New-Item -ItemType Directory -Force -Path runtime\onnxruntime-win-x64 | Out-Null
+          Copy-Item "ort_tmp\onnxruntime-win-x64-$ver\lib\onnxruntime.dll" runtime\onnxruntime-win-x64\onnxruntime.dll
+      - name: Build & Package Windows Release
+        shell: pwsh
+        run: .\scripts\build-windows.ps1 -Config release
+      - name: Zip Windows Artifact
+        shell: pwsh
+        run: Compress-Archive -Path dist\RMST-windows-x64\* -DestinationPath dist\RMST-windows-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RMST-windows-x64
+          path: dist/RMST-windows-x64.zip
+
+  build-macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run rmst-core tests
+        run: cargo test --manifest-path Cargo.toml
+      - name: Download ONNX Runtime (macOS Universal2)
+        run: |
+          ver="1.19.2"
+          curl -fL "https://github.com/microsoft/onnxruntime/releases/download/v${ver}/onnxruntime-osx-universal2-${ver}.tgz" -o ort.tgz
+          tar -xzf ort.tgz
+          mkdir -p runtime/onnxruntime/lib
+          cp "onnxruntime-osx-universal2-${ver}/lib/libonnxruntime.${ver}.dylib" runtime/onnxruntime/lib/
+      - name: Build & Package macOS Release
+        run: ./scripts/build.sh release
+      - name: Zip macOS Artifact
+        run: ditto -c -k --sequesterRsrc --keepParent dist/RMST.app dist/RMST-macos.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RMST-macos
+          path: dist/RMST-macos.zip
