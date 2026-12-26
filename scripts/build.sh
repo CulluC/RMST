@@ -16,7 +16,16 @@ SWIFT_BIN="${DEVELOPER_DIR:+$DEVELOPER_DIR/usr/bin/swift}"
 SWIFT_BIN="${SWIFT_BIN:-swift}"
 
 echo "==> [1/3] Building rmst-core ($CONFIG)..."
-if [[ "$CONFIG" == "release" ]]; then
+if [[ "$CONFIG" == "universal" ]]; then
+    cargo build --manifest-path "$ROOT_DIR/Cargo.toml" --release --target aarch64-apple-darwin
+    cargo build --manifest-path "$ROOT_DIR/Cargo.toml" --release --target x86_64-apple-darwin
+    mkdir -p "$ROOT_DIR/target/universal-release"
+    lipo -create \
+        "$ROOT_DIR/target/aarch64-apple-darwin/release/librmst_core.a" \
+        "$ROOT_DIR/target/x86_64-apple-darwin/release/librmst_core.a" \
+        -output "$ROOT_DIR/target/universal-release/librmst_core.a"
+    RUST_LIB_DIR="$ROOT_DIR/target/universal-release"
+elif [[ "$CONFIG" == "release" ]]; then
     cargo build --manifest-path "$ROOT_DIR/Cargo.toml" --release
     RUST_LIB_DIR="$ROOT_DIR/target/release"
 else
@@ -25,21 +34,44 @@ else
 fi
 
 echo "==> [2/3] Building macOS Swift shell RMST ($CONFIG)..."
-BIN_PATH="$ROOT_DIR/macos/.build/$CONFIG/RMST"
-# SwiftPM does not track external -Xlinker static libraries; remove the linked binary so
-# changes in librmst_core.a are always linked into the fresh executable.
-rm -f "$BIN_PATH"
-
 SWIFT_FLAGS=()
 if [[ "${RMST_SWIFTPM_DISABLE_SANDBOX:-0}" == "1" ]]; then
     SWIFT_FLAGS+=(--disable-sandbox)
 fi
-"$SWIFT_BIN" build \
-    "${SWIFT_FLAGS[@]}" \
-    --package-path "$ROOT_DIR/macos" \
-    -c "$CONFIG" \
-    -Xlinker "-L$RUST_LIB_DIR" \
-    -Xlinker "-lrmst_core"
+
+if [[ "$CONFIG" == "universal" ]]; then
+    ARM_BIN="$ROOT_DIR/macos/.build/arm64-apple-macosx/release/RMST"
+    X64_BIN="$ROOT_DIR/macos/.build/x86_64-apple-macosx/release/RMST"
+    rm -f "$ARM_BIN" "$X64_BIN"
+    "$SWIFT_BIN" build \
+        "${SWIFT_FLAGS[@]}" \
+        --package-path "$ROOT_DIR/macos" \
+        -c release \
+        --triple arm64-apple-macosx \
+        -Xlinker "-L$ROOT_DIR/target/aarch64-apple-darwin/release" \
+        -Xlinker "-lrmst_core"
+    "$SWIFT_BIN" build \
+        "${SWIFT_FLAGS[@]}" \
+        --package-path "$ROOT_DIR/macos" \
+        -c release \
+        --triple x86_64-apple-macosx \
+        -Xlinker "-L$ROOT_DIR/target/x86_64-apple-darwin/release" \
+        -Xlinker "-lrmst_core"
+    mkdir -p "$ROOT_DIR/macos/.build/universal-release"
+    BIN_PATH="$ROOT_DIR/macos/.build/universal-release/RMST"
+    lipo -create "$ARM_BIN" "$X64_BIN" -output "$BIN_PATH"
+else
+    BIN_PATH="$ROOT_DIR/macos/.build/$CONFIG/RMST"
+    # SwiftPM does not track external -Xlinker static libraries; remove the linked binary so
+    # changes in librmst_core.a are always linked into the fresh executable.
+    rm -f "$BIN_PATH"
+    "$SWIFT_BIN" build \
+        "${SWIFT_FLAGS[@]}" \
+        --package-path "$ROOT_DIR/macos" \
+        -c "$CONFIG" \
+        -Xlinker "-L$RUST_LIB_DIR" \
+        -Xlinker "-lrmst_core"
+fi
 
 APP_DIR="$ROOT_DIR/dist/RMST.app"
 

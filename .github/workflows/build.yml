@@ -1,16 +1,21 @@
-name: Build RMST (macOS & Windows)
+name: Build & Release RMST (macOS & Windows)
 
 on:
   push:
     branches: [ main ]
+    tags: [ 'v*' ]
   pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build-windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
       - uses: dtolnay/rust-toolchain@stable
       - name: Run rmst-core tests
         run: cargo test --manifest-path Cargo.toml
@@ -38,6 +43,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
       - name: Run rmst-core tests
         run: cargo test --manifest-path Cargo.toml
       - name: Download ONNX Runtime (macOS Universal2)
@@ -47,11 +54,28 @@ jobs:
           tar -xzf ort.tgz
           mkdir -p runtime/onnxruntime/lib
           cp "onnxruntime-osx-universal2-${ver}/lib/libonnxruntime.${ver}.dylib" runtime/onnxruntime/lib/
-      - name: Build & Package macOS Release
-        run: ./scripts/build.sh release
+      - name: Build & Package macOS Universal2 Release
+        run: ./scripts/build.sh universal
       - name: Zip macOS Artifact
-        run: ditto -c -k --sequesterRsrc --keepParent dist/RMST.app dist/RMST-macos.zip
+        run: ditto -c -k --sequesterRsrc --keepParent dist/RMST.app dist/RMST-macos-universal.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: RMST-macos
-          path: dist/RMST-macos.zip
+          name: RMST-macos-universal
+          path: dist/RMST-macos-universal.zip
+
+  publish-release:
+    needs: [ build-windows, build-macos ]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            release-assets/RMST-macos-universal.zip
+            release-assets/RMST-windows-x64.zip
