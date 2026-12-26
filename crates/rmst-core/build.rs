@@ -49,13 +49,18 @@ fn build_macos(c_src: &Path, ort_include: &Path, out_dir: &Path, target: &str) {
         "x86_64"
     };
 
-    let clang = if PathBuf::from("/Library/Developer/CommandLineTools/usr/bin/clang").exists() {
-        "/Library/Developer/CommandLineTools/usr/bin/clang"
+    let clang = if let Ok(dev) = env::var("DEVELOPER_DIR") {
+        let p = PathBuf::from(&dev).join("usr/bin/clang");
+        if p.exists() {
+            p.to_string_lossy().into_owned()
+        } else {
+            "clang".to_string()
+        }
     } else {
-        "clang"
+        "clang".to_string()
     };
 
-    let mut cmd = Command::new(clang);
+    let mut cmd = Command::new(&clang);
     cmd.arg("-c")
         .arg("-O2")
         .arg("-fPIC")
@@ -69,7 +74,16 @@ fn build_macos(c_src: &Path, ort_include: &Path, out_dir: &Path, target: &str) {
         .arg(&obj_path);
 
     if let Ok(sdk) = env::var("SDKROOT") {
-        cmd.arg("-isysroot").arg(sdk);
+        if !sdk.is_empty() {
+            cmd.arg("-isysroot").arg(sdk);
+        }
+    } else if let Ok(out) = Command::new("xcrun").args(["--show-sdk-path"]).output() {
+        if out.status.success() {
+            let sdk = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            if !sdk.is_empty() {
+                cmd.arg("-isysroot").arg(sdk);
+            }
+        }
     } else if PathBuf::from("/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk").exists() {
         cmd.arg("-isysroot")
             .arg("/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk");
@@ -78,12 +92,17 @@ fn build_macos(c_src: &Path, ort_include: &Path, out_dir: &Path, target: &str) {
     let status = cmd.status().expect("failed to invoke clang for ort_bridge.c");
     assert!(status.success(), "clang failed compiling ort_bridge.c");
 
-    let ar = if PathBuf::from("/Library/Developer/CommandLineTools/usr/bin/ar").exists() {
-        "/Library/Developer/CommandLineTools/usr/bin/ar"
+    let ar = if let Ok(dev) = env::var("DEVELOPER_DIR") {
+        let p = PathBuf::from(&dev).join("usr/bin/ar");
+        if p.exists() {
+            p.to_string_lossy().into_owned()
+        } else {
+            "ar".to_string()
+        }
     } else {
-        "ar"
+        "ar".to_string()
     };
-    let ar_status = Command::new(ar)
+    let ar_status = Command::new(&ar)
         .arg("rcs")
         .arg(&lib_path)
         .arg(&obj_path)

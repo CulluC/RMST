@@ -5,15 +5,24 @@ ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 CONFIG="${1:-debug}"
 
 export PATH="$HOME/.cargo/bin:$PATH"
-if [[ -d /Library/Developer/CommandLineTools && -z "${DEVELOPER_DIR:-}" ]]; then
-    export DEVELOPER_DIR=/Library/Developer/CommandLineTools
+if [[ -z "${DEVELOPER_DIR:-}" ]] && ! xcrun --find swift >/dev/null 2>&1; then
+    if [[ -d /Library/Developer/CommandLineTools ]]; then
+        export DEVELOPER_DIR=/Library/Developer/CommandLineTools
+    fi
 fi
-if [[ -d /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk && -z "${SDKROOT:-}" ]]; then
-    export SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk
+if [[ -z "${SDKROOT:-}" ]]; then
+    if xcrun --show-sdk-path >/dev/null 2>&1; then
+        export SDKROOT="$(xcrun --show-sdk-path)"
+    elif [[ -d /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk ]]; then
+        export SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk
+    fi
 fi
 
-SWIFT_BIN="${DEVELOPER_DIR:+$DEVELOPER_DIR/usr/bin/swift}"
-SWIFT_BIN="${SWIFT_BIN:-swift}"
+if [[ -n "${DEVELOPER_DIR:-}" && -x "$DEVELOPER_DIR/usr/bin/swift" ]]; then
+    SWIFT_BIN="$DEVELOPER_DIR/usr/bin/swift"
+else
+    SWIFT_BIN="swift"
+fi
 
 echo "==> [1/3] Building rmst-core ($CONFIG)..."
 if [[ "$CONFIG" == "universal" ]]; then
